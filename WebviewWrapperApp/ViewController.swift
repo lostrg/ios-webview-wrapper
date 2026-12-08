@@ -30,7 +30,7 @@ class ViewController: UIViewController, WKNavigationDelegate {
             config.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
         }
         
-        let url = URL(string: "https://controld.com")!
+        let url = URL(string: "https://controld.com/dashboard/statistics")!
         webView.load(URLRequest(url: url))
     }
     
