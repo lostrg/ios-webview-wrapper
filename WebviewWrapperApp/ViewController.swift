@@ -17,7 +17,8 @@ class ViewController: UIViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        view.backgroundColor = controlDBackground
+        navigationController?.setNavigationBarHidden(true, animated: false)
+        applyTopColor(controlDBackground)
         
         let config = WKWebViewConfiguration()
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -26,8 +27,6 @@ class ViewController: UIViewController, WKNavigationDelegate {
         webView = WKWebView(frame: .zero, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
-        
-        // Disables automatic top/bottom WKWebView padding bars completely
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         
         webView.isOpaque = false
@@ -38,7 +37,6 @@ class ViewController: UIViewController, WKNavigationDelegate {
         
         topConstraint = webView.topAnchor.constraint(equalTo: view.topAnchor, constant: 0)
         
-        // Pins bottom, left, and right flush to the screen edges with zero gap
         NSLayoutConstraint.activate([
             topConstraint,
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -51,39 +49,73 @@ class ViewController: UIViewController, WKNavigationDelegate {
             config.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
         }
         
-        let url = URL(string: "https://controld.com/dashboard/statistics")!
+        let url = URL(string: "https://controld.com")!
         webView.load(URLRequest(url: url))
     }
     
-    // Pushes the top edge down by the exact height of the iPhone Air's Dynamic Island
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        view.window?.backgroundColor = view.backgroundColor
+    }
+    
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         topConstraint.constant = view.safeAreaInsets.top
     }
     
+    private func applyTopColor(_ color: UIColor) {
+        view.backgroundColor = color
+        view.window?.backgroundColor = color
+        webView?.backgroundColor = color
+        webView?.scrollView.backgroundColor = color
+    }
+    
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // Dynamically samples Control D's live page color for the Dynamic Island area
-        let js = "getComputedStyle(document.body).backgroundColor"
+        // Checks <meta name="theme-color">, <body>, and <html> while ignoring transparent rgba(..., 0)
+        let js = """
+        (function() {
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta && meta.content) return meta.content;
+            var bodyBg = getComputedStyle(document.body).backgroundColor;
+            if (bodyBg && bodyBg !== 'rgba(0, 0, 0, 0)' && bodyBg !== 'transparent') return bodyBg;
+            var htmlBg = getComputedStyle(document.documentElement).backgroundColor;
+            if (htmlBg && htmlBg !== 'rgba(0, 0, 0, 0)' && htmlBg !== 'transparent') return htmlBg;
+            return '';
+        })();
+        """
         webView.evaluateJavaScript(js) { [weak self] result, _ in
-            guard let rgbString = result as? String else { return }
-            if let parsedColor = self?.parseRGB(rgbString) {
+            guard let colorStr = result as? String, !colorStr.isEmpty else { return }
+            if let parsedColor = self?.parseColor(colorStr) {
                 DispatchQueue.main.async {
-                    self?.view.backgroundColor = parsedColor
-                    self?.webView.backgroundColor = parsedColor
-                    self?.webView.scrollView.backgroundColor = parsedColor
+                    self?.applyTopColor(parsedColor)
                 }
             }
         }
     }
     
-    private func parseRGB(_ rgb: String) -> UIColor? {
-        let numbers = rgb
+    private func parseColor(_ str: String) -> UIColor? {
+        let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("#") {
+            var hex = String(trimmed.dropFirst())
+            if hex.count == 3 {
+                hex = hex.map { "\($0)\($0)" }.joined()
+            }
+            guard hex.count == 6, let intVal = Int(hex, radix: 16) else { return nil }
+            return UIColor(
+                red: CGFloat((intVal >> 16) & 0xFF) / 255.0,
+                green: CGFloat((intVal >> 8) & 0xFF) / 255.0,
+                blue: CGFloat(intVal & 0xFF) / 255.0,
+                alpha: 1.0
+            )
+        }
+        let numbers = trimmed
             .replacingOccurrences(of: "rgba(", with: "")
             .replacingOccurrences(of: "rgb(", with: "")
             .replacingOccurrences(of: ")", with: "")
             .split(separator: ",")
             .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard numbers.count >= 3 else { return nil }
+        if numbers.count >= 4 && numbers[3] == 0 { return nil }
         return UIColor(red: numbers[0]/255.0, green: numbers[1]/255.0, blue: numbers[2]/255.0, alpha: 1.0)
     }
     
