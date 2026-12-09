@@ -24,26 +24,25 @@ class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHan
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         
-        // Live observer that reports Control D's actual background color whenever the theme or page updates
+        // Samples the top-left corner pixel so the Dynamic Island strip always matches the true dashboard background
         let observerJS = """
         (function() {
+            function isSolid(bg) {
+                if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return false;
+                var m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+                if (!m) return false;
+                if (m[4] !== undefined && parseFloat(m[4]) < 0.9) return false;
+                return true;
+            }
             function reportColor() {
-                var candidates = [
-                    document.querySelector('header'),
-                    document.querySelector('nav'),
-                    document.getElementById('root'),
-                    document.getElementById('__next'),
-                    document.body,
-                    document.documentElement
-                ];
-                for (var i = 0; i < candidates.length; i++) {
-                    var el = candidates[i];
-                    if (!el) continue;
+                var el = document.elementFromPoint(8, 8);
+                while (el) {
                     var bg = getComputedStyle(el).backgroundColor;
-                    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+                    if (isSolid(bg)) {
                         window.webkit.messageHandlers.themeColor.postMessage(bg);
                         return;
                     }
+                    el = el.parentElement;
                 }
             }
             window.addEventListener('load', reportColor);
