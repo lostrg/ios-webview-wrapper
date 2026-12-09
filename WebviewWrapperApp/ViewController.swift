@@ -7,23 +7,32 @@ class ViewController: UIViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        // Automatically matches iOS Light or Dark Mode
         view.backgroundColor = .systemBackground
         
         let config = WKWebViewConfiguration()
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         
-        webView = WKWebView(frame: view.bounds, configuration: config)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         
-        // Prevents a white flash when loading or overscrolling in Dark Mode
+        // Forces edge-to-edge rendering into the top/bottom safe areas
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
         webView.scrollView.backgroundColor = .systemBackground
         
         view.addSubview(webView)
+        
+        // Pins the WebView to the absolute edges of the iPhone Air display
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
         
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
