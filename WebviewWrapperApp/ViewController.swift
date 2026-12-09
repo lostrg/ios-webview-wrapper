@@ -17,18 +17,15 @@ class ViewController: UIViewController, WKNavigationDelegate {
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         
-        // Forces edge-to-edge rendering into the top/bottom safe areas
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
-        
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
         webView.scrollView.backgroundColor = .systemBackground
         
         view.addSubview(webView)
         
-        // Pins the WebView to the absolute edges of the iPhone Air display
+        // Pins the top below the Dynamic Island while keeping sides and bottom edge-to-edge
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
