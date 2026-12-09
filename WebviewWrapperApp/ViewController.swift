@@ -1,11 +1,11 @@
 import UIKit
 import WebKit
 
-class ViewController: UIViewController, WKNavigationDelegate {
+class ViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     var webView: WKWebView!
     private var topConstraint: NSLayoutConstraint!
     
-    // Matches Control D's exact off-white (#F6F7F9) and dark charcoal (#0D0E12) backgrounds
+    // Initial fallback colors matching Control D's Light (#F6F7F9) and Dark (#0D0E12) themes
     private let controlDBackground = UIColor { traitCollection in
         if traitCollection.userInterfaceStyle == .dark {
             return UIColor(red: 13/255, green: 14/255, blue: 18/255, alpha: 1.0)
@@ -23,6 +23,39 @@ class ViewController: UIViewController, WKNavigationDelegate {
         let config = WKWebViewConfiguration()
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
+        
+        // Live observer that reports Control D's actual background color whenever the theme or page updates
+        let observerJS = """
+        (function() {
+            function reportColor() {
+                var candidates = [
+                    document.querySelector('header'),
+                    document.querySelector('nav'),
+                    document.getElementById('root'),
+                    document.getElementById('__next'),
+                    document.body,
+                    document.documentElement
+                ];
+                for (var i = 0; i < candidates.length; i++) {
+                    var el = candidates[i];
+                    if (!el) continue;
+                    var bg = getComputedStyle(el).backgroundColor;
+                    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+                        window.webkit.messageHandlers.themeColor.postMessage(bg);
+                        return;
+                    }
+                }
+            }
+            window.addEventListener('load', reportColor);
+            setTimeout(reportColor, 400);
+            setTimeout(reportColor, 1200);
+            var obs = new MutationObserver(reportColor);
+            obs.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['class', 'style', 'data-theme'] });
+        })();
+        """
+        let userScript = WKUserScript(source: observerJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        config.userContentController.addUserScript(userScript)
+        config.userContentController.add(self, name: "themeColor")
         
         webView = WKWebView(frame: .zero, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -49,8 +82,16 @@ class ViewController: UIViewController, WKNavigationDelegate {
             config.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
         }
         
-        let url = URL(string: "https://controld.com")!
+        let url = URL(string: "https://controld.com/dashboard/statistics")!
         webView.load(URLRequest(url: url))
+    }
+    
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "themeColor", let colorStr = message.body as? String, let parsed = parseColor(colorStr) {
+            DispatchQueue.main.async {
+                self.applyTopColor(parsed)
+            }
+        }
     }
     
     override func viewDidAppear(_ animated: Bool) {
@@ -70,45 +111,8 @@ class ViewController: UIViewController, WKNavigationDelegate {
         webView?.scrollView.backgroundColor = color
     }
     
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // Checks <meta name="theme-color">, <body>, and <html> while ignoring transparent rgba(..., 0)
-        let js = """
-        (function() {
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta && meta.content) return meta.content;
-            var bodyBg = getComputedStyle(document.body).backgroundColor;
-            if (bodyBg && bodyBg !== 'rgba(0, 0, 0, 0)' && bodyBg !== 'transparent') return bodyBg;
-            var htmlBg = getComputedStyle(document.documentElement).backgroundColor;
-            if (htmlBg && htmlBg !== 'rgba(0, 0, 0, 0)' && htmlBg !== 'transparent') return htmlBg;
-            return '';
-        })();
-        """
-        webView.evaluateJavaScript(js) { [weak self] result, _ in
-            guard let colorStr = result as? String, !colorStr.isEmpty else { return }
-            if let parsedColor = self?.parseColor(colorStr) {
-                DispatchQueue.main.async {
-                    self?.applyTopColor(parsedColor)
-                }
-            }
-        }
-    }
-    
     private func parseColor(_ str: String) -> UIColor? {
-        let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("#") {
-            var hex = String(trimmed.dropFirst())
-            if hex.count == 3 {
-                hex = hex.map { "\($0)\($0)" }.joined()
-            }
-            guard hex.count == 6, let intVal = Int(hex, radix: 16) else { return nil }
-            return UIColor(
-                red: CGFloat((intVal >> 16) & 0xFF) / 255.0,
-                green: CGFloat((intVal >> 8) & 0xFF) / 255.0,
-                blue: CGFloat(intVal & 0xFF) / 255.0,
-                alpha: 1.0
-            )
-        }
-        let numbers = trimmed
+        let numbers = str
             .replacingOccurrences(of: "rgba(", with: "")
             .replacingOccurrences(of: "rgb(", with: "")
             .replacingOccurrences(of: ")", with: "")
