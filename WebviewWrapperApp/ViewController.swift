@@ -3,6 +3,7 @@ import WebKit
 
 class ViewController: UIViewController, WKNavigationDelegate {
     var webView: WKWebView!
+    private var topConstraint: NSLayoutConstraint!
     
     // Matches Control D's exact off-white (#F6F7F9) and dark charcoal (#0D0E12) backgrounds
     private let controlDBackground = UIColor { traitCollection in
@@ -26,8 +27,8 @@ class ViewController: UIViewController, WKNavigationDelegate {
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         
-        // Uses Safari PWA behavior: respects top Dynamic Island inset while bleeding cleanly to the bottom edge
-        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        // Disables automatic top/bottom WKWebView padding bars completely
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         
         webView.isOpaque = false
         webView.backgroundColor = controlDBackground
@@ -35,9 +36,11 @@ class ViewController: UIViewController, WKNavigationDelegate {
         
         view.addSubview(webView)
         
-        // Full edge-to-edge constraints (no extra bottom padding)
+        topConstraint = webView.topAnchor.constraint(equalTo: view.topAnchor, constant: 0)
+        
+        // Pins bottom, left, and right flush to the screen edges with zero gap
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            topConstraint,
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
@@ -52,8 +55,14 @@ class ViewController: UIViewController, WKNavigationDelegate {
         webView.load(URLRequest(url: url))
     }
     
+    // Pushes the top edge down by the exact height of the iPhone Air's Dynamic Island
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        topConstraint.constant = view.safeAreaInsets.top
+    }
+    
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // Dynamically syncs the native top bar color if you toggle Light/Dark mode inside Control D's settings
+        // Dynamically samples Control D's live page color for the Dynamic Island area
         let js = "getComputedStyle(document.body).backgroundColor"
         webView.evaluateJavaScript(js) { [weak self] result, _ in
             guard let rgbString = result as? String else { return }
