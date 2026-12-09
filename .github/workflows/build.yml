@@ -2,15 +2,24 @@ name: Build Unsigned IPA
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   build:
     runs-on: macos-15-intel
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Normalize AppIcon PNG
+        run: |
+          ICON_DIR="WebviewWrapperApp/Assets.xcassets/AppIcon.appiconset"
+          IMG=$(find "$ICON_DIR" -maxdepth 1 -type f ! -name "Contents.json" | head -n 1)
+          if [ -n "$IMG" ]; then
+            sips -s format png -z 1024 1024 "$IMG" --out "$ICON_DIR/icon.png"
+            if [ "$(basename "$IMG")" != "icon.png" ]; then
+              rm -f "$IMG"
+            fi
+          fi
 
       - name: Build unsigned app
         run: |
@@ -31,7 +40,7 @@ jobs:
           zip -r ControlD.ipa Payload
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ControlD-IPA
           path: ControlD.ipa
